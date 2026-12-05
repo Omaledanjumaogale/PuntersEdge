@@ -20,7 +20,7 @@ const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 type EwinIdentity = { subject: string; email: string; name: string; platformId: string };
 
-export const redeem = action({
+export const redeem: ReturnType<typeof action> = action({
   args: { ticket: v.string() },
   handler: async (ctx, { ticket }): Promise<{ token: string; isNewUser: boolean }> => {
     if (!ticket || ticket.length > 4096) throw new Error('EWIN_SSO_INVALID_TICKET');
