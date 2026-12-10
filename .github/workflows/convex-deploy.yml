@@ -2,7 +2,7 @@ name: Deploy Convex backend
 on:
   push:
     branches: [main]
-    paths: ['convex/**', 'src/lib/engine/**', 'src/lib/feeds/**', 'package.json', 'package-lock.json', 'scripts/configure-convex-env.mjs', '.github/workflows/convex-deploy.yml']
+    paths: ['convex/**', 'convex.json', 'src/lib/engine/**', 'src/lib/feeds/**', 'package.json', 'package-lock.json', 'scripts/configure-convex-env.mjs', '.github/workflows/convex-deploy.yml']
   workflow_dispatch:
 permissions:
   contents: read
