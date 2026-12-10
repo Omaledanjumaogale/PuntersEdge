@@ -7,7 +7,7 @@ export function runnerBlobs(env=process.env,{fetcher=fetch,cacheControl=undefine
  if(!/^[a-f0-9]{32}$/.test(account??'')||!token||!/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(bucket))throw Error('Direct R2 credentials or bucket configuration is incomplete');
  const request=async(key,method='GET',body)=>{
   if(!/^(state|feed|preview|archives|outbox|backup)\/[A-Za-z0-9_./-]{1,220}$/.test(key)||key.includes('..'))throw Error('Invalid data key');
-  if(body&&body.byteLength>16*1024*1024)throw Error('Direct R2 object exceeds the upload limit');
+  if(body&&body.byteLength>256*1024*1024)throw Error('Direct R2 object exceeds the upload limit');
   const url=`https://api.cloudflare.com/client/v4/accounts/${account}/r2/buckets/${bucket}/objects/${key.split('/').map(encodeURIComponent).join('/')}`;
   for(let attempt=0;attempt<3;attempt++){
   let response;try{response=await fetcher(url,{method,headers:{Authorization:`Bearer ${token}`,...(body?{'Content-Type':'application/gzip',...(cacheControl?{'Cache-Control':cacheControl}:{})}:{})},body:body?new Uint8Array(body).buffer:undefined,redirect:'error',signal:AbortSignal.timeout(60000)});}catch{
