@@ -7,6 +7,9 @@
 	let name = $state('');
 	let saved = $state(false);
 	let busy = $state(false);
+	let referral = $state<any>(null);
+	let referralMsg = $state('');
+	let payoutBusy = $state(false);
 
 	$effect(() => {
 		if (auth.status === 'signedOut') goto('/login?next=/account', { replaceState: true });
@@ -14,6 +17,22 @@
 	$effect(() => {
 		if (auth.viewer && !name) name = auth.viewer.name ?? '';
 	});
+	$effect(() => {
+		if (auth.signedIn) void loadReferral();
+	});
+	async function loadReferral() {
+		try { const r = await fetch('/api/referrals'); if (r.ok) referral = await r.json(); } catch { /* card stays hidden */ }
+	}
+	async function requestPayout() {
+		payoutBusy = true; referralMsg = '';
+		try {
+			const r = await fetch('/api/referrals/payout', { method: 'POST' });
+			const b = await r.json().catch(() => ({}));
+			referralMsg = b.ok ? `Payout of ₦${((b.amountKobo ?? 0) / 100).toLocaleString('en-NG')} requested to your E-WIN central wallet.` : (b.error ?? 'Payout could not be requested.');
+			if (b.ok) await loadReferral();
+		} catch { referralMsg = 'Could not reach the payout endpoint.'; }
+		finally { payoutBusy = false; }
+	}
 
 	const joined = $derived(auth.viewer ? new Date(auth.viewer.joined).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) : '');
 
@@ -72,6 +91,35 @@
 			</div>
 			<a href="/settings" class="btn-ghost">⚙️ Open settings</a>
 		</section>
+
+		{#if referral}
+		<section class="surface grid gap-3 p-5" aria-label="Referrals and earnings">
+			<div class="flex flex-wrap items-center justify-between gap-2">
+				<h2 class="text-lg font-semibold text-chalk">Referrals &amp; earnings</h2>
+				<span class="rounded-full tint-model px-3 py-1 text-xs font-bold text-model">25% lifetime commission</span>
+			</div>
+			<p class="text-sm text-haze">Share your code — when someone joins through it and pays, you earn 25% of every payment they make, forever.</p>
+			<div class="flex flex-wrap items-center gap-2">
+				<code class="rounded-lg bg-ink px-3 py-2 font-mono text-sm font-bold text-pop ring-1 ring-line">{referral.code}</code>
+				<button type="button" class="btn-ghost" onclick={() => { try { navigator.clipboard.writeText(referral.link); referralMsg = 'Referral link copied.'; } catch { referralMsg = referral.link; } }}>Copy link</button>
+			</div>
+			<p class="break-all text-xs text-haze">{referral.link}</p>
+			<div class="grid grid-cols-3 gap-3 text-center">
+				<div class="rounded-lg bg-ink p-3 ring-1 ring-line"><p class="font-display text-lg font-bold text-chalk">{ngn((referral.balanceKobo ?? 0) / 100)}</p><p class="text-xs text-haze">Available</p></div>
+				<div class="rounded-lg bg-ink p-3 ring-1 ring-line"><p class="font-display text-lg font-bold text-chalk">{ngn((referral.lifetimeKobo ?? 0) / 100)}</p><p class="text-xs text-haze">Lifetime earned</p></div>
+				<div class="rounded-lg bg-ink p-3 ring-1 ring-line"><p class="font-display text-lg font-bold text-chalk">{referral.downlineCount ?? 0}</p><p class="text-xs text-haze">Downline members</p></div>
+			</div>
+			{#if referral.entries?.length}
+			<ul class="space-y-1 text-sm text-haze">
+				{#each referral.entries.slice(0, 5) as entry}
+					<li class="flex justify-between gap-2"><span>{entry.from}</span><span class="font-semibold text-model">+{ngn(entry.amountKobo / 100)}</span></li>
+				{/each}
+			</ul>
+			{/if}
+			<button type="button" class="btn-primary justify-self-start" disabled={payoutBusy || !(referral.balanceKobo >= 100000)} onclick={requestPayout}>{payoutBusy ? 'Requesting…' : 'Pay out to E-WIN wallet (₦1,000 min)'}</button>
+			{#if referralMsg}<p class="text-sm text-chalk">{referralMsg}</p>{/if}
+		</section>
+		{/if}
 
 		<button onclick={logOut} disabled={busy} class="btn-ghost justify-self-start text-loss">🚪 {busy ? 'Logging out…' : 'Log out'}</button>
 		{#if auth.mode === 'demo'}

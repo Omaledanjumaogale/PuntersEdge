@@ -15,6 +15,7 @@ import type { RequestEvent } from '@sveltejs/kit';
 import { dataBucket } from './blob-store.ts';
 import { runtimeEnv } from './cloudflare.ts';
 import { walletBalance, walletConfigured, walletHold, walletQuote, walletRefund } from './ewinWallet.ts';
+import { creditReferralCommission } from './referrals.ts';
 
 export type PlanInterval = 'week' | 'month';
 
@@ -166,6 +167,14 @@ export async function checkoutWithWallet(
 
   try {
     const record = await grantWalletSubscription(platform, input.email, input.interval, String(quoteId));
+    // 25% lifetime referral commission to the payer's referrer — credited on
+    // every successful downline payment, idempotent per receipt, and never
+    // allowed to fail a checkout that has already been paid for.
+    try {
+      await creditReferralCommission(platform, input.email, expectedKobo, String(quoteId), plan.id);
+    } catch {
+      /* commission is best-effort; the paid activation above stands */
+    }
     return {
       ok: true,
       stage: 'activated',

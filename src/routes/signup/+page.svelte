@@ -16,6 +16,8 @@
 	let verificationSent = $state(false);
 
 	const next = $derived(accountReturnPath(browser?page.url.searchParams.get('next'):null));
+	const refCode = $derived((browser ? page.url.searchParams.get('ref') : null) ?? '');
+	const refValid = $derived(/^PE-[A-Z2-9]{8}$/i.test(refCode));
 	const strength = $derived(passwordStrength(password));
 	const strengthLabel = ['Too short', 'Okay', 'Good', 'Strong', 'Excellent'];
 	const strengthTone = ['bg-loss', 'bg-book', 'bg-model', 'bg-model', 'bg-pop'];
@@ -35,6 +37,11 @@
 		try {
 			await auth.signUp({ name, email, password },next);
 			verificationSent = true;
+			// Attach the referral code so the referrer earns 25% of this
+			// account's future payments (CaveBettor referral programme).
+			if (refValid) {
+				try { await fetch('/api/referrals/capture', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: refCode.toUpperCase(), email: email.trim().toLowerCase() }) }); } catch { /* attribution is best-effort */ }
+			}
 		} catch (err) {
 			error = (err as Error).message;
 		} finally {
@@ -47,6 +54,7 @@
 
 <AuthShell title="Join PuntersEdge ⚡" subtitle="Free account. Save your slip, bankroll and settings everywhere.">
 	{#if verificationSent}<p class="rounded-xl tint-model p-4" role="status">Check your email to verify your account before logging in.</p>{/if}
+	{#if refValid}<p class="rounded-xl tint-model p-4" role="status">🎉 You're joining through referral code <strong>{refCode.toUpperCase()}</strong> — your referrer earns 25% commission on your payments, at no extra cost to you.</p>{/if}
 	<form onsubmit={submit} class="grid gap-4" novalidate>
 		<label class="grid gap-1.5" for="signup-name">
 			<span class="text-sm font-semibold text-chalk">What should we call you?</span>
