@@ -8,7 +8,7 @@ import {createHash} from 'node:crypto';
 import {blobClient} from '../src/lib/feeds/blob-client.js';
 import {parseGzip} from '../src/lib/feeds/ingest-runtime.js';
 const stateRef=makeFunctionReference<'query'>('learning:state'),patchRef=makeFunctionReference<'mutation'>('learning:patch');
-async function read(ctx:any,id:any,maxBytes=32*1024*1024){if(!id)return null;const b=await ctx.storage.get(id);return b?JSON.parse(gunzipSync(Buffer.from(await b.arrayBuffer()),{maxOutputLength:maxBytes}).toString()):null;}
+async function read(ctx:any,id:any,maxBytes=256*1024*1024){if(!id)return null;const b=await ctx.storage.get(id);return b?JSON.parse(gunzipSync(Buffer.from(await b.arrayBuffer()),{maxOutputLength:maxBytes}).toString()):null;}
 async function merge(ctx:any,rows:any[],state:any){const previous=await read(ctx,state.learning.corpusId)??[];const all=mergeTrainingRows(previous,rows,Date.now());const corpusId=await ctx.storage.store(new Blob([gzipSync(Buffer.from(JSON.stringify(all)))],{type:'application/gzip'}));await ctx.runMutation(patchRef,{data:{corpusId,rows:all.length,lastCollectedAt:Date.now()}});if(state.learning.corpusId)await ctx.storage.delete(state.learning.corpusId);return all;}
 /** Deployment-admin seed of already licensed results; no provider calls. Sequential chunks only. */
 export const seed=internalAction({args:{rows:v.array(v.any())},handler:async(ctx,{rows})=>{if(rows.length>1000)throw new Error('Maximum 1000 results per chunk');const state=await ctx.runQuery(stateRef,{});const all=await merge(ctx,rows,state);return {rows:all.length};}});
