@@ -19,11 +19,11 @@ export function runnerBlobs(env=process.env,{fetcher=fetch,cacheControl=undefine
   if((response.status===429||response.status>=500)&&attempt<2){await response.body?.cancel();const retryAfter=Number(response.headers.get('Retry-After'));await sleep(Number.isFinite(retryAfter)&&retryAfter>0?Math.min(30000,retryAfter*1000):1000*3**attempt);continue;}
   if(!response.ok)throw Error(`Direct R2 ${method} failed (${response.status}); object contents and credentials omitted`);
   if(method!=='GET')return null;
-  if(Number(response.headers.get('Content-Length'))>16*1024*1024)throw Error('Direct R2 response exceeds the download limit');
+  if(Number(response.headers.get('Content-Length'))>256*1024*1024)throw Error('Direct R2 response exceeds the download limit');
   let bytes;try{bytes=new Uint8Array(await response.arrayBuffer());}catch{
    if(attempt<2){await sleep(1000*3**attempt);continue;}throw Error(`Direct R2 GET body interrupted after 3 attempts; contents and credentials omitted`);
   }
-  if(bytes.length>16*1024*1024)throw Error('Direct R2 response exceeds the download limit');
+  if(bytes.length>256*1024*1024)throw Error('Direct R2 response exceeds the download limit');
   return bytes;
   }
  };
