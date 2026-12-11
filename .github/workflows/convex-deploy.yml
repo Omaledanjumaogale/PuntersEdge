@@ -52,6 +52,12 @@ jobs:
       - run: npm run check:backend
       - name: Configure backend environment when explicitly requested
         if: ${{ vars.CONFIGURE_BACKEND_ENV == 'true' }}
+        continue-on-error: true
         run: node scripts/configure-convex-env.mjs
+      - name: Sync blob bridge settings to Convex
+        if: ${{ vars.CONFIGURE_BACKEND_ENV == 'true' }}
+        env:
+          EDGE_DATA_SECRET: ${{ secrets.EDGE_DATA_SECRET }}
+        run: node -e "const{spawnSync}=require('node:child_process');for(const[n,v]of[['EDGE_DATA_URL','https://puntersedge.ewinproject.org'],['EDGE_DATA_SECRET',process.env.EDGE_DATA_SECRET]]){if(!v)throw new Error('Missing '+n);const r=spawnSync('npx',['convex','env','set',n,v],{stdio:['ignore','inherit','inherit']});if(r.status!==0)throw new Error('Failed setting '+n);console.log('Configured '+n);}"
       - name: Deploy schema, Better Auth component and functions
         run: npx convex deploy --typecheck enable
