@@ -36,8 +36,11 @@ test('R2 retries interrupted downloads, respects capped rate-limit delay, and ac
  let deletes=0;const removal=runnerBlobs(env,{sleep:async()=>{},fetcher:async()=>{if(++deletes===1)throw new DOMException('lost response','TimeoutError');return new Response(null,{status:404});}});await removal.delete('state/retired.gz');assert.equal(deletes,2);
 });
 test('evidence publication failure does not block the public preview or hide the failed stage',async()=>{
- const phases=[];let previews=0;const result=await publishIngestOutputs({refreshEvidence:async()=>{throw new DOMException('private details','TimeoutError');},publishPreview:async()=>{previews++;return {published:true};},progress:p=>phases.push(p)});
- assert.equal(previews,1);assert.deepEqual(result.failedStages,['evidence_catalog']);assert.deepEqual(result.evidence,{failed:true,errorType:'TimeoutError'});assert.equal(result.publicPreview.published,true);assert.deepEqual(phases,['evidence_catalog','public_preview']);assert.ok(!JSON.stringify(result).includes('private details'));
+ const phases=[];let previews=0;const previousKey=process.env.CONVEX_DEPLOY_KEY;process.env.CONVEX_DEPLOY_KEY='canary-deploy-secret';
+ try{const failure=Error('evidence fetch failed for canary-deploy-secret');failure.name='TimeoutError';
+ const result=await publishIngestOutputs({refreshEvidence:async()=>{throw failure;},publishPreview:async()=>{previews++;return {published:true};},progress:p=>phases.push(p)});
+ assert.equal(previews,1);assert.deepEqual(result.failedStages,['evidence_catalog']);assert.deepEqual(result.evidence,{failed:true,errorType:'TimeoutError',errorMessage:'evidence fetch failed for [redacted]'});assert.equal(result.publicPreview.published,true);assert.deepEqual(phases,['evidence_catalog','public_preview']);assert.ok(!JSON.stringify(result).includes('canary-deploy-secret'));}
+ finally{if(previousKey===undefined)delete process.env.CONVEX_DEPLOY_KEY;else process.env.CONVEX_DEPLOY_KEY=previousKey;}
 });
 
 test('rollover settles even when evidence publication fails and errors stay isolated',async()=>{
