@@ -10,20 +10,31 @@ const stateRef=makeFunctionReference<'query'>('learning:state'),patchRef=makeFun
 
 // Streams each entry of the top-level "games" object from a gzipped store payload
 // without materializing the parsed JSON graph (which can exceed the Node action
-// memory limit). The payload is gunzipped to text (bounded by the ingest-side
-// 256MB cap), then scanned with an offset pointer — no whole-document parse.
+// memory limit). The payload is gunzipped once (bounded by the ingest-side 256MB
+// cap), then decoded and scanned in slices with an offset pointer, dropping the
+// consumed prefix as it goes — peak memory stays near the compressed+decompressed
+// payload sizes instead of several times them.
 function* streamStoreGames(bytes:Uint8Array):Generator<any>{
- const text=gunzipSync(bytes,{maxOutputLength:256*1024*1024}).toString('utf8');
- let pos=0;
+ const raw=gunzipSync(bytes,{maxOutputLength:256*1024*1024});
+ const td=new TextDecoder('utf-8');
+ let buf='',pos=0,offset=0;
  const BS=String.fromCharCode(92);
  const isWs=(c:string)=>c===' '||c.charCodeAt(0)===10||c.charCodeAt(0)===13||c.charCodeAt(0)===9;
- const skipWs=()=>{while(pos<text.length&&isWs(text[pos]))pos++;return pos<text.length;};
- const scanString=():string=>{let esc=false;for(let i=pos+1;i<text.length;i++){const c=text[i];if(esc)esc=false;else if(c===BS)esc=true;else if(c==='"'){const raw=text.slice(pos,i+1);pos=i+1;return raw;}}throw new Error('Truncated JSON string in store payload');};
- const scanValue=():string=>{if(!skipWs())throw new Error('Truncated JSON value in store payload');const first=text[pos];if(first==='"')return scanString();if(first==='{'||first==='['){let depth=0,inStr=false,esc=false;for(let i=pos;i<text.length;i++){const c=text[i];if(inStr){if(esc)esc=false;else if(c===BS)esc=true;else if(c==='"')inStr=false;}else if(c==='"')inStr=true;else if(c==='{'||c==='[')depth++;else if(c==='}'||c===']'){if(--depth===0){const raw=text.slice(pos,i+1);pos=i+1;return raw;}}}throw new Error('Truncated JSON object in store payload');}let m=pos;while(m<text.length&&text[m]!==','&&text[m]!=='}'&&text[m]!==']'&&!isWs(text[m]))m++;const raw=text.slice(pos,m);pos=m;if(!raw.trim())throw new Error('Truncated JSON literal in store payload');return raw;};
- const expectChar=(ch:string)=>{if(!skipWs()||text[pos]!==ch)throw new Error(`Expected '${ch}' in store payload`);pos++;};
- const skipCommas=():boolean=>{for(;;){if(!skipWs())return false;if(text[pos]===','){pos++;continue;}return true;}};
+ const fill=():boolean=>{
+  if(pos>1048576){buf=buf.slice(pos);pos=0;}
+  if(offset>=raw.length)return false;
+  const end=Math.min(raw.length,offset+1048576);
+  buf+=td.decode(raw.subarray(offset,end),{stream:true});
+  offset=end;
+  return true;
+ };
+ const skipWs=():boolean=>{for(;;){while(pos<buf.length&&isWs(buf[pos]))pos++;if(pos<buf.length)return true;if(!fill())return false;}};
+ const scanString=():string=>{for(;;){let esc=false;for(let i=pos+1;i<buf.length;i++){const c=buf[i];if(esc)esc=false;else if(c===BS)esc=true;else if(c==='"'){const result=buf.slice(pos,i+1);pos=i+1;return result;}}if(!fill())throw new Error('Truncated JSON string in store payload');}};
+ const scanValue=():string=>{if(!skipWs())throw new Error('Truncated JSON value in store payload');const first=buf[pos];if(first==='"')return scanString();if(first==='{'||first==='['){for(;;){let depth=0,inStr=false,esc=false;for(let i=pos;i<buf.length;i++){const c=buf[i];if(inStr){if(esc)esc=false;else if(c===BS)esc=true;else if(c==='"')inStr=false;}else if(c==='"')inStr=true;else if(c==='{'||c==='[')depth++;else if(c==='}'||c===']'){if(--depth===0){const result=buf.slice(pos,i+1);pos=i+1;return result;}}}if(!fill())throw new Error('Truncated JSON object in store payload');}}for(;;){let m=pos;while(m<buf.length&&buf[m]!==','&&buf[m]!=='}'&&buf[m]!==']'&&!isWs(buf[m]))m++;if(m<buf.length){const result=buf.slice(pos,m);pos=m;return result;}if(!fill()){const result=buf.slice(pos);pos=buf.length;if(result.trim())return result;throw new Error('Truncated JSON literal in store payload');}}};
+ const expectChar=(ch:string)=>{if(!skipWs()||buf[pos]!==ch)throw new Error(`Expected '${ch}' in store payload`);pos++;};
+ const skipCommas=():boolean=>{for(;;){if(!skipWs())return false;if(buf[pos]===','){pos++;continue;}return true;}};
  expectChar('{');
- for(;;){if(!skipCommas())return;if(text[pos]==='}')return;const key=JSON.parse(scanString());expectChar(':');if(key==='games'){expectChar('{');for(;;){if(!skipCommas())return;if(text[pos]==='}'){pos++;break;}scanString();expectChar(':');yield JSON.parse(scanValue());}}else scanValue();}
+ for(;;){if(!skipCommas())return;if(buf[pos]==='}')return;const key=JSON.parse(scanString());expectChar(':');if(key==='games'){expectChar('{');for(;;){if(!skipCommas())return;if(buf[pos]==='}'){pos++;break;}scanString();expectChar(':');yield JSON.parse(scanValue());}}else scanValue();}
 }
 async function read(ctx:any,id:any,maxBytes=256*1024*1024){if(!id)return null;const b=await ctx.storage.get(id);return b?JSON.parse(gunzipSync(Buffer.from(await b.arrayBuffer()),{maxOutputLength:maxBytes}).toString()):null;}
 type Push=(chunk:string)=>Promise<void>;
