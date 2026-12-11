@@ -3,7 +3,6 @@ import {internalAction} from './_generated/server';
 import {makeFunctionReference} from 'convex/server';
 import {v} from 'convex/values';
 import {gunzipSync,createGzip,createGunzip} from 'node:zlib';
-import {StringDecoder} from 'node:string_decoder';
 import {mergeTrainingRows,trainingDomain} from '../src/lib/engine/learning_data.js';
 import {createHash} from 'node:crypto';
 import {blobClient} from '../src/lib/feeds/blob-client.js';
@@ -11,14 +10,20 @@ const stateRef=makeFunctionReference<'query'>('learning:state'),patchRef=makeFun
 
 // Streams each entry of the top-level "games" object from a gzipped store payload
 // without materializing the whole decompressed JSON, which can exceed the Node
-// action memory limit when parsed at once. Offset-pointer scanner: consumed
-// prefix is dropped in amortized batches so scanning stays linear.
+// action memory limit when parsed at once. Offset-pointer scanner fed by a
+// pause/resume zlib event queue (bounded buffering); consumed prefix dropped in
+// amortized batches so scanning stays linear.
 async function* streamStoreGames(bytes:Uint8Array):AsyncGenerator<any>{
- const gz=createGunzip(),dec=new StringDecoder('utf8');let buf='',pos=0,ended=false;gz.write(bytes);gz.end();const iter=gz[Symbol.asyncIterator]();
+ const gz=createGunzip();let buf='',pos=0,drained=false,queueErr:any=null;const queue:Buffer[]=[];let notify:(()=>void)|null=null;
+ gz.on('data',(c:Buffer)=>{queue.push(c);if(queue.length>64)gz.pause();if(notify){const n=notify;notify=null;n();}});
+ gz.on('end',()=>{drained=true;if(notify){const n=notify;notify=null;n();}});
+ gz.on('error',(e:Error)=>{queueErr=e;drained=true;if(notify){const n=notify;notify=null;n();}});
+ gz.end(bytes);
+ const td=new TextDecoder('utf-8');
  const BS=String.fromCharCode(92);
  const isWs=(c:string)=>c===' '||c.charCodeAt(0)===10||c.charCodeAt(0)===13||c.charCodeAt(0)===9;
  const compact=()=>{if(pos>1048576&&pos>buf.length/2){buf=buf.slice(pos);pos=0;}};
- const fill=async():Promise<boolean>=>{if(ended)return false;compact();const next=await iter.next();if(next.done){ended=true;buf+=dec.end();return false;}buf+=dec.write(next.value as Buffer);return true;};
+ const fill=async():Promise<boolean>=>{compact();while(!queue.length&&!drained)await new Promise<void>((r)=>{notify=r;});if(queueErr)throw queueErr;const chunk=queue.shift();if(chunk===undefined){buf+=td.decode();return false;}if(queue.length<=32)gz.resume();buf+=td.decode(chunk,{stream:true});return true;};
  const skipWs=async():Promise<boolean>=>{for(;;){while(pos<buf.length&&isWs(buf[pos]))pos++;if(pos<buf.length)return true;if(!(await fill()))return false;}};
  const scanString=async():Promise<string>=>{for(;;){let esc=false;for(let i=pos+1;i<buf.length;i++){const c=buf[i];if(esc)esc=false;else if(c===BS)esc=true;else if(c==='"'){const raw=buf.slice(pos,i+1);pos=i+1;return raw;}}if(!(await fill()))throw new Error('Truncated JSON string in store payload');}};
  const scanValue=async():Promise<string>=>{if(!(await skipWs()))throw new Error('Truncated JSON value in store payload');const first=buf[pos];if(first==='"')return await scanString();if(first==='{'||first==='['){for(;;){let depth=0,inStr=false,esc=false;for(let i=pos;i<buf.length;i++){const c=buf[i];if(inStr){if(esc)esc=false;else if(c===BS)esc=true;else if(c==='"')inStr=false;}else if(c==='"')inStr=true;else if(c==='{'||c==='[')depth++;else if(c==='}'||c===']'){if(--depth===0){const raw=buf.slice(pos,i+1);pos=i+1;return raw;}}}if(!(await fill()))throw new Error('Truncated JSON object in store payload');}}for(;;){let m=pos;while(m<buf.length&&buf[m]!==','&&buf[m]!=='}'&&buf[m]!==']'&&!isWs(buf[m]))m++;if(m<buf.length){const raw=buf.slice(pos,m);pos=m;return raw;}if(!(await fill())){const raw=buf.slice(pos);pos=buf.length;if(raw.trim())return raw;throw new Error('Truncated JSON literal in store payload');}}};
