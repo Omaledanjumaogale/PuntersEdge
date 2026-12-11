@@ -15,6 +15,8 @@ jobs:
     environment: production
     env:
       CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+      EDGE_DATA_URL: https://puntersedge.ewinproject.org
+      EDGE_DATA_SECRET: ${{ secrets.EDGE_DATA_SECRET }}
       BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
       SITE_URL: ${{ vars.SITE_URL || 'https://puntersedge.ewinproject.org' }}
       CONVEX_HTTP_ACTIONS_URL: https://reliable-duck-539.eu-west-1.convex.site
