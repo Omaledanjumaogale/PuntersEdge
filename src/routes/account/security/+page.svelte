@@ -3,7 +3,7 @@
  let password=$state(''),code=$state(''),uri=$state(''),codes=$state<string[]>([]),busy=$state(false),error=$state(''),message=$state('');
  const setupSecret=$derived(uri?new URL(uri).searchParams.get('secret')??'':'');
  async function run(task:()=>Promise<void>){busy=true;error='';try{await task();}catch(e){error=(e as Error).message;}finally{busy=false;password='';code='';}}
- async function setup(){await run(async()=>{const result=await auth.beginMfa(password);uri=result?.totpURI??'';codes=result?.backupCodes??[];});}
+ async function setup(){await run(async()=>{const result=await auth.beginMfa(password);uri=result?.method==='totp'?result.totpURI:'';codes=result?.method==='totp'?result.backupCodes:[];});}
  async function verify(){await run(async()=>{await auth.verifyMfa(code);uri='';message='Authenticator verified. Keep your recovery codes offline.';});}
  async function recover(){await run(async()=>{const result=await auth.regenerateBackupCodes(password);codes=result?.backupCodes??[];message='New recovery codes replace your previous codes.';});}
 </script>
