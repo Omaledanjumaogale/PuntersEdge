@@ -1,0 +1,41 @@
+{
+  "schemaVersion": "1.0.0",
+  "skillId": "puntersedge.model-calibration",
+  "name": "Calibrate a sports prediction model",
+  "version": "1.0.0",
+  "platformId": "puntersedge",
+  "owner": {
+    "name": "Omale Danjuma Ogale",
+    "role": "E-WIN ecosystem owner"
+  },
+  "source": {
+    "repository": "Omaledanjumaogale/PuntersEdge",
+    "path": "skills/puntersedge.model-calibration/SKILL.md",
+    "sha256": "9ff99b8384cde7f91e6fac0edd7ce79b4453d9875b6b11a20da152ab3663d27d",
+    "commit": null,
+    "commitNote": "Set to the containing commit at central Hub review; member repositories never invent a source commit."
+  },
+  "runtime": {
+    "language": "markdown",
+    "entrypoint": "SKILL.md",
+    "scripts": false
+  },
+  "permissions": {
+    "filesystem": "none",
+    "network": "none",
+    "externalCommunication": "none",
+    "financialActions": "none"
+  },
+  "dataClasses": [
+    "platform-guidance",
+    "member-supplied-evidence"
+  ],
+  "evalSuite": "skills/puntersedge.model-calibration/tests/eval-cases.jsonl",
+  "regressionCases": "skills/puntersedge.model-calibration/tests/regression-cases.jsonl",
+  "attestation": {
+    "status": "unsigned",
+    "algorithm": "HMAC-SHA256",
+    "keyId": "skill-attestation-v1",
+    "note": "Signed only by the central Hub Skill Registry at publication; no signing key exists in this repository."
+  }
+}

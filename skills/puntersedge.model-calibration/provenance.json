@@ -1,0 +1,13 @@
+{
+  "schemaVersion": "1.0.0",
+  "skillId": "puntersedge.model-calibration",
+  "version": "1.0.0",
+  "repository": "Omaledanjumaogale/PuntersEdge",
+  "path": "skills/puntersedge.model-calibration/SKILL.md",
+  "contentSha256": "9ff99b8384cde7f91e6fac0edd7ce79b4453d9875b6b11a20da152ab3663d27d",
+  "commit": null,
+  "capturedAt": "2026-12-27",
+  "author": "Omale Danjuma Ogale",
+  "origin": "E-WIN blueprint v1.0 platform skill pack",
+  "license": "Proprietary \u2014 E-WIN Project Ecosystem"
+}
