@@ -201,6 +201,8 @@ export function buildFootballPrediction(input, options = {}) {
   const { lambdaHome, muAway } = lineup.adjusted;
   const model = generateScoreMatrix(lambdaHome, muAway, rho, 10);
   const mp = model.probabilities;
+  const homeGoals = Math.round(lambdaHome);
+  const awayGoals = Math.round(muAway);
 
   const m1x2 = consensus(input.odds, ['home', 'draw', 'away']);
   const mOu = consensus(input.odds, ['over25', 'under25']);
@@ -265,6 +267,7 @@ export function buildFootballPrediction(input, options = {}) {
     league: input.league,
     kickoffTime: input.kickoffTime ?? kickoffFrom(options.now ?? Date.now(), input.kickoffOffsetHours ?? 24),
     status: statusOf(input.status),
+    score: { home: homeGoals, away: awayGoals },
     ratingsSource: input.ratingsSource ?? 'sample',
     modelWeight: w,
     expectedGoals: {
@@ -459,6 +462,7 @@ export function buildBasketballPrediction(input, options = {}) {
     league: input.league,
     kickoffTime: input.kickoffTime ?? kickoffFrom(options.now ?? Date.now(), input.kickoffOffsetHours ?? 24),
     status: statusOf(input.status),
+    score: { home: Math.round(proj.home), away: Math.round(proj.away) },
     ratingsSource: input.ratingsSource ?? 'sample',
     modelWeight: w,
     ratings,
